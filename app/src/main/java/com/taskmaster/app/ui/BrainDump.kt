@@ -94,8 +94,13 @@ fun BrainDumpPanel(
     LaunchedEffect(autoFocus) {
         if (autoFocus) {
             delay(250)
-            focusRequester.requestFocus()
-            keyboard?.show()
+            // The field may not be attached yet while a popup window is still opening.
+            try {
+                focusRequester.requestFocus()
+                keyboard?.show()
+            } catch (e: IllegalStateException) {
+                // Nothing to focus yet; the person can tap the box.
+            }
         }
     }
     LaunchedEffect(justSaved) {
@@ -106,14 +111,22 @@ fun BrainDumpPanel(
     }
 
     val text = notes.draft
-    val category = picked ?: NoteCategory.guess(text)
+    // Every key typed in the capture box recomposes this panel, so what depends only on the saved
+    // notes is cached: it is rebuilt when the notes, filter, search or the day change, not per key.
+    val guessed = remember(text) { NoteCategory.guess(text) }
+    val category = picked ?: guessed
+    val words = remember(text) { countWords(text) }
     val all = notes.notes
     val q = query.trim()
-    val shown = all.filter {
-        (filter == null || it.category == filter) &&
-            (q.isEmpty() || it.text.contains(q, ignoreCase = true))
+    val today = java.time.LocalDate.now()
+    val rows = remember(all, filter, q, today) {
+        groupNotes(
+            all.filter {
+                (filter == null || it.category == filter) &&
+                    (q.isEmpty() || it.text.contains(q, ignoreCase = true))
+            }
+        )
     }
-    val rows = remember(shown) { groupNotes(shown) }
 
     fun save() {
         if (notes.add(text, category)) {
@@ -146,8 +159,7 @@ fun BrainDumpPanel(
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier.weight(1f)
                     )
-                    if (text.isNotBlank()) {
-                        val words = text.trim().split(Regex("\\s+")).size
+                    if (words > 0) {
                         Text("$words ${if (words == 1) "word" else "words"}", color = Placeholder, fontSize = 11.sp)
                     }
                 }
@@ -229,7 +241,8 @@ fun BrainDumpPanel(
             }
         }
 
-        if (all.size >= 4) {
+        // Stays visible while a search is active, so it can always be cleared.
+        if (all.size >= 4 || query.isNotEmpty()) {
             item(key = "search") {
                 SheetTextField(
                     value = query,
@@ -267,7 +280,7 @@ fun BrainDumpPanel(
                     )
                 }
             }
-        } else if (shown.isEmpty()) {
+        } else if (rows.isEmpty()) {
             item(key = "nomatch") {
                 Text(
                     text = "No notes match.",
@@ -292,7 +305,7 @@ fun BrainDumpPanel(
                     )
 
                     is DumpItem.Entry -> NoteRow(
-                        modifier = Modifier.popIn(index),
+                        modifier = Modifier.animateItem().popIn(index),
                         note = item.note,
                         onPin = { notes.togglePin(item.note.id) },
                         onTask = { notes.toTask(item.note.id, tasks) },
@@ -305,6 +318,13 @@ fun BrainDumpPanel(
             }
         }
     }
+}
+
+private val WORD_SPLIT = Regex("\\s+")
+
+private fun countWords(text: String): Int {
+    val clean = text.trim()
+    return if (clean.isEmpty()) 0 else clean.split(WORD_SPLIT).size
 }
 
 @Composable
@@ -453,6 +473,8 @@ private fun NoteRow(
                 NotePill("Cancel", TextMuted, filled = false) { editing = false }
             }
         } else {
+            // A long note is cut at four lines; say so, and let a tap or the link open it.
+            var overflows by remember(note.id, note.text) { mutableStateOf(false) }
             Text(
                 text = note.text,
                 color = TextMain,
@@ -460,10 +482,22 @@ private fun NoteRow(
                 lineHeight = 21.sp,
                 maxLines = if (expanded) Int.MAX_VALUE else 4,
                 overflow = TextOverflow.Ellipsis,
+                onTextLayout = { if (!expanded) overflows = it.hasVisualOverflow },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { expanded = !expanded }
+                    .clickable(enabled = overflows || expanded) { expanded = !expanded }
             )
+            if (overflows || expanded) {
+                Text(
+                    text = if (expanded) "Show less" else "Show more",
+                    color = PrimaryLight,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier
+                        .padding(top = 4.dp)
+                        .clickable { expanded = !expanded }
+                )
+            }
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 NotePill(

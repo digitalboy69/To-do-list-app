@@ -34,7 +34,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -190,7 +193,7 @@ fun RoutinesScreen(
                 ) {
                     itemsIndexed(routines, key = { _, r -> r.id }) { index, routine ->
                         RoutineCard(
-                            modifier = Modifier.popIn(index),
+                            modifier = Modifier.animateItem().popIn(index),
                             routine = routine,
                             onEdit = { onEdit(routine) },
                             onStart = { onStart(routine) },
@@ -300,6 +303,8 @@ private fun RoutineCard(
     onAddToTasks: () -> Unit,
     onShare: () -> Unit
 ) {
+    // Stops a double tap on "To tasks" from adding every step twice.
+    var added by remember(routine) { mutableStateOf(false) }
     val shape = RoundedCornerShape(22.dp)
     Column(
         modifier = modifier
@@ -359,7 +364,17 @@ private fun RoutineCard(
         Spacer(Modifier.height(14.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             CardAction(text = "▶  Start", primary = true, weight = 1.3f, onClick = onStart)
-            CardAction(text = "To tasks", primary = false, weight = 1f, onClick = onAddToTasks)
+            CardAction(
+                text = if (added) "Added ✓" else "To tasks",
+                primary = false,
+                weight = 1f,
+                onClick = {
+                    if (!added) {
+                        added = true
+                        onAddToTasks()
+                    }
+                }
+            )
             CardAction(text = "Share", primary = false, weight = 1f, onClick = onShare)
         }
     }

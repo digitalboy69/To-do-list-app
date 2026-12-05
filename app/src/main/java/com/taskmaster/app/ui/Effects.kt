@@ -26,7 +26,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawBehind
@@ -90,16 +93,22 @@ internal fun Modifier.bounceClick(
  * Only changes how the item is drawn, never where it sits, so it cannot get stuck.
  */
 internal fun Modifier.popIn(index: Int = 0): Modifier = composed {
-    val progress = remember { Animatable(0f) }
+    // Kept across scrolling and rotation, so a row that already popped in never replays. Only
+    // the first rows on screen are staggered; a row scrolled into view later appears at once.
+    var played by rememberSaveable { mutableStateOf(false) }
+    val progress = remember { Animatable(if (played) 1f else 0f) }
     LaunchedEffect(Unit) {
-        progress.animateTo(
-            1f,
-            tween(
-                durationMillis = 420,
-                delayMillis = 50 * index.coerceIn(0, 8),
-                easing = FastOutSlowInEasing
+        if (!played) {
+            progress.animateTo(
+                1f,
+                tween(
+                    durationMillis = 420,
+                    delayMillis = if (index in 0..7) 50 * index else 0,
+                    easing = FastOutSlowInEasing
+                )
             )
-        )
+            played = true
+        }
     }
     this.graphicsLayer {
         val p = progress.value

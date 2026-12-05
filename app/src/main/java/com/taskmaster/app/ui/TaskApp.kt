@@ -582,28 +582,14 @@ private fun TaskList(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         itemsIndexed(items = tasks, key = { _, task -> task.id }) { index, task ->
-            // Each card fades and rises in, a little after the one above it. This only changes
-            // how the card is drawn, never where it sits, so it cannot get stuck mid-screen.
-            var shown by remember { mutableStateOf(false) }
-            LaunchedEffect(Unit) { shown = true }
-            val entrance by animateFloatAsState(
-                targetValue = if (shown) 1f else 0f,
-                animationSpec = tween(
-                    durationMillis = 450,
-                    delayMillis = 60 * index.coerceAtMost(8),
-                    easing = FastOutSlowInEasing
-                ),
-                label = "entrance"
-            )
+            // Fades and rises in once per card (see popIn) and glides to its new place when the
+            // list re-sorts, e.g. when a ticked task sinks to the bottom.
             TaskItem(
                 task = task,
                 onToggle = { onToggle(task.id) },
                 onDelete = { onDelete(task.id) },
                 onEdit = { onEdit(task) },
-                modifier = Modifier.graphicsLayer {
-                    alpha = entrance
-                    translationY = (1f - entrance) * 36.dp.toPx()
-                }
+                modifier = Modifier.animateItem().popIn(index)
             )
         }
     }

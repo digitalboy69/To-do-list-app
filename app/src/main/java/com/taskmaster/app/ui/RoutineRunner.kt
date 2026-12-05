@@ -190,7 +190,11 @@ fun RoutineRunner(routine: Routine, onClose: () -> Unit) {
                 if (finished) {
                     BigButton(text = "Close", gradient = true, onClick = onClose)
                     Spacer(Modifier.height(10.dp))
-                    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        SmallTextButton("←  Back") { index = steps.lastIndex.coerceAtLeast(0) }
                         SmallTextButton("Do it again") { index = 0 }
                     }
                     Spacer(Modifier.height(20.dp))
